@@ -1,0 +1,18 @@
+# Absorbing the failure of a neighboring service (configuring circuit breakers correctly)
+- Sources (read on 2026-12-26):
+  1. Damian Polan / Shopify Engineering, "Your Circuit Breaker is Misconfigured", https://shopify.engineering/circuit-breaker-misconfigured, 2020-02-18
+  2. Microsoft Azure Architecture Center, "Circuit Breaker pattern", https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker (no date)
+- Problem: If a neighboring service (Redis, DB, API) does not respond, every call waits until the timeout and blocks threads. Shopify example: a 2 s timeout drops a worker's throughput from 5 to 0.5 requests/s (ten times less); the service is effectively down.
+- Core idea (own words): One counter per resource: closed (normal), after too many errors in a time window open (calls fail immediately), after a waiting period half-open (a few probe calls), on success closed again. Shopify shows that just a few parameters decide between an outage and a small delay. Important: `error_threshold` (errors until opening; low = fast, but risk of false alarms), `error_timeout` (how long it stays open; high saves load, prolongs recovery), `half_open_resource_timeout` (separate, shorter timeout for probe calls), `success_threshold` (consecutive successes needed to close; dampens flapping during partial outages). Every instance (e.g. every Redis) needs its own name/breaker, otherwise one takes all the others down with it. Example calculation: 42 Redis instances, service timeout 0.25 s, `error_timeout` 2 s: additional utilization 263%. With `half_open_resource_timeout` 50 ms (because 99% of responses came in under 50 ms) and `error_timeout` 30 s: 4%. Target according to the author: below 30%. Note from the source: Hystrix has no equivalent for `half_open_resource_timeout` and `success_threshold`. The author later corrected the formula (success_threshold does not affect the steady state).
+  - Azure adds: retry and breaker can be combined, but the retry must stop when the breaker is open; report state changes as an event/metric; manual reset; separate breaker per independent shard; in the open state, a sensible substitute value where appropriate.
+- Decision rule: If a call to an external dependency can block threads/connections, use a breaker per dependency with a fallback (e.g. session cache down = page without session instead of an error). Derive timeouts and thresholds from real latency measurements (p99), do not guess.
+- When not to use: Calls without a network (local), dependencies without a sensible fallback and with rare errors (then timeout + retry with backoff is enough); and not as a replacement for rate limits.
+- Unverified / gap: The Shopify numbers apply to their worker model (Ruby, Semian, threads); there is no evidence that they transfer to other runtimes. Service mesh/Envoy outlier detection not read.
+- Check in your own code:
+  1. Do all outgoing calls (payment provider, mail, maps API, Redis, third-party APIs) have a short, justified timeout? (`rg -n -i 'timeout|AbortSignal|signal:' .`; missing `fetch` timeout = gap). Measure: slow the dependency down with toxiproxy, then `tests/timeout.sh <url> <seconds>`
+  2. Is there a breaker, or at least a rule to stop trying for a short time after N errors? (`rg -n -i 'circuit|opossum|cockatiel|breaker' .`)
+  3. One breaker per dependency (not global)?
+  4. Fallback for non-critical parts (page without recommendations instead of a 500)?
+  5. Retry with backoff and jitter, stopped when the breaker is open? (idempotency.md)
+  6. Is "breaker open" measured, and does it trigger an alert?
+  7. Are timeouts derived from measured p99 values?

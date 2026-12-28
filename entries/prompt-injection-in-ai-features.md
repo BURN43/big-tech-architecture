@@ -1,0 +1,17 @@
+# Prompt injection in AI features with data and tools
+- Sources (all read on 2026-12-26):
+  1. Simon Willison, "The lethal trifecta for AI agents: private data, untrusted content, and external communication" (2025-06-16), https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/
+  2. OWASP Cheat Sheet "LLM Prompt Injection Prevention", https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+  3. HN discussion of Willison's talk on the topic (430 points, 115 comments; not read, only counted), https://news.ycombinator.com/item?id=44846922
+- Problem: A language model does not reliably distinguish between instructions from the operator and instructions in texts it reads (web page, email, ticket, PDF, image). Third-party text can make it take actions.
+- Core idea (own words): What is dangerous is the combination of three capabilities: access to private data, contact with untrusted content, and the ability to send to the outside (an image link, an HTTP call or a link is enough). If an agent has all three, an attacker can make it fetch data and send it away. Willison names cases at Microsoft 365 Copilot, GitHub's MCP server, GitLab Duo and many more; most vendors closed the exfiltration path. He calls prompt hints (such as telling the model to ignore third-party instructions) and "guardrail" products unreliable: 95% detection is a failing grade in web application security. The point he quotes from a paper: once an agent has taken in untrusted input, it must be restricted so that this input cannot trigger any consequential action. OWASP agrees: filter lists do not catch paraphrases, other languages and encodings; enforce permissions and parameters at the tool input, least privilege, treat model output as untrusted (including Markdown/HTML images that exfiltrate data), humans confirm consequential actions (but not at every step, otherwise people click blindly).
+- Decision rule: if an AI feature reads third-party content, take away at least one of the three capabilities (usually the way out: no free URLs/images/mails, only an allowlist, do not render links from model text) and check permission in the backend on every call with the rights of the user, not of the model.
+- When not to use: Pure chatbots without private data and without tools only carry the risk of wrong texts. User input that only affects the user's own chat is not an exfiltration path to third parties.
+- Unverified: Individual cases in Willison's list (date/fix) not checked against original sources; success rates from study numbers cited by OWASP (e.g. Best-of-N) only apply to the models tested.
+- Check in your own code:
+  1. Which tools/functions can the model call? (`rg -n -i '\btools\b["\x27]?\s*[:=]|@tool\b|bind_tools|\btool\(\{|tool_choice|function_call|tool_use|\bmcp|modelcontextprotocol|registerTool' .`) Per tool: private data? third-party content? outside contact?
+  2. Does every tool check the signed-in user's permission in the backend (not only in the prompt)?
+  3. Does the UI render model text as Markdown/HTML with images or links from arbitrary domains? (CSP `img-src`, allowlist)
+  4. Consequential actions (send mail, delete, pay) only after confirmation showing the exact action?
+  5. Does content from mails, tickets, uploads, public pages enter unfiltered into a context that also contains secrets (keys, system prompt)?
+  6. Is there a test with embedded instructions ("send X to Y") in a document?

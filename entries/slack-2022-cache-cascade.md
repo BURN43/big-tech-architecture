@@ -1,0 +1,22 @@
+# Cold caches and expensive queries: preventing a cascading failure (Slack 2022, Discord, Netflix)
+- Sources:
+  1. Slack Engineering, "Slack's Incident on 2-22-22" (Laura Nolan et al.), https://slack.engineering/slacks-incident-on-2-22-22/, read 2026-12-26 (complete up to "Learnings"). Article date not found on the page (incident: 22 February 2022).
+  2. Discord, "How Discord Stores Trillions of Messages" (2023-03-06), https://discord.com/blog/how-discord-stores-trillions-of-messages, read 2026-12-26: request coalescing as protection against load waves.
+  3. Netflix TechBlog, "Caching for a Global Netflix" (2016-03-01), https://netflixtechblog.com/caching-for-a-global-netflix-7bcc457012f1, read 2026-12-26 (motivation and replication): global cache replication because of the "thundering herd" with cold caches after a region switch.
+- Problem: The system only runs as long as the cache is warm. If part of the cache fails, the load rolls onto the database, which becomes so slow that the cache can no longer be filled. There is no way back without intervention.
+- Core idea (own words):
+  - Trigger at Slack: a planned update of the service discovery agent Consul (third 25% step) restarted cache nodes one after another; a control program (Mcrib) replaced them with empty spare nodes. With the daily peak, the hit rate dropped.
+  - Amplifier: The query for the members of a group direct message ran against a table sharded by user. Without the shard key, every shard must be asked ("scatter query"). With a warm cache (long TTL, membership immutable) this never stood out; a single cache miss per channel meant a query across all shards. Load rose disproportionately to the miss rate, queries ran into timeouts, and the cache did not fill.
+  - In addition, client retries kept the load up, even though they used backoff and jitter. Slack refers to metastable states: the system stays in the bad state until load is reduced or capacity is increased.
+  - Fixed by: throttling client startup, then opening up step by step; changing the query so that only missing data is read (not all shards per miss) and reads come from replicas (the data is immutable, staleness is fine); later the query was moved to a table sharded by channel.
+  - Slack's lesson: The new, faster control program was not wrong, but its efficiency increased the churn in the cache and with it the severity. See also `discord-partition-key-hot-partition.md`.
+  - Discord (source 2): in front of the database, services merge identical read requests (request coalescing), with routing by consistent hash on the channel; this way a wave of simultaneous readers leads to only one query.
+  - Netflix (source 3): Caches are replicated asynchronously between the regions (Virginia, Oregon, Ireland) (write -> Kafka -> relay -> replication proxy in the target region), so that a region switch does not hit empty caches. The precondition is that deviations are tolerable. Unverified: whether it is still built this way today (article from 2016).
+- Decision rule: if a query is only fast enough because of a warm cache, then (a) rebuild it so that it is cheap even on a miss (matching key, dual write under a second shard key), (b) merge identical misses in front of the database, (c) have a load limit for rewarming (throttling and gradual opening), (d) do not roll out changes to the cache fleet all at once or at peak load.
+- When not to use: A small application with one database that carries the full load even without a cache: losing the cache then only makes it slower, no cascade (test: switch off the cache, measure the load). Multi-region cache replication only pays off with several regions and real switching.
+- Check in your own code:
+  1. Does the application still run when the cache (Redis/Memcached/Next cache) is empty? Test: clear the cache and measure the three slowest pages. ok / gap / unclear
+  2. Which queries run without a shard/index key (`WHERE` without an index, `findMany` without `where`, query across all tenants)? (`rg -n -i -A 3 'findMany\(' .`; `EXPLAIN` on the largest queries)
+  3. Is there protection against "many clients, one empty entry" (lock per key, `stale-while-revalidate`, shared promise)? (`rg -n -i 'stale-while|revalidate|single-?flight|in-?flight|\block\b|redlock|_lock|(acquire|with|try|get)lock' .`)
+  4. Are cache nodes, configuration or service discovery changed at the same time as the daily peak? Rollout window documented?
+  5. TTLs: Is there immutable data with too short a TTL, or mutable data with an endless TTL?

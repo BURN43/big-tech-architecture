@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "big-tech-architecture-check",
+  "displayName": "Big Tech Architecture Check",
+  "version": "1.0.0",
+  "description": "Check a codebase against documented big-tech architecture and security patterns and report gaps with evidence, diagrams and prioritised fixes.",
+  "compat": {
+    "source": "native",
+    "manifestDir": ".muse-plugin"
+  },
+  "capabilities": {
+    "skills": [
+      {
+        "id": "big-tech-architecture-check",
+        "path": "skills/big-tech-architecture-check/SKILL.md"
+      }
+    ],
+    "commands": [],
+    "hooks": [],
+    "mcpServers": [],
+    "reminders": []
+  }
+}

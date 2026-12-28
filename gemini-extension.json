@@ -1,0 +1,6 @@
+{
+  "name": "big-tech-architecture",
+  "description": "Check a codebase against documented big-tech architecture and security patterns and report gaps with evidence, diagrams and prioritised fixes.",
+  "version": "1.0.0",
+  "contextFileName": "GEMINI.md"
+}

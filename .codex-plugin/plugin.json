@@ -1,0 +1,38 @@
+{
+  "name": "big-tech-architecture-check",
+  "version": "1.0.0",
+  "description": "Check a codebase against documented big-tech architecture and security patterns and report gaps with evidence, diagrams and prioritised fixes.",
+  "author": {
+    "name": "BURN43",
+    "email": "173943783+BURN43@users.noreply.github.com",
+    "url": "https://github.com/BURN43"
+  },
+  "homepage": "https://github.com/BURN43/big-tech-architecture",
+  "repository": "https://github.com/BURN43/big-tech-architecture",
+  "license": "MIT",
+  "keywords": [
+    "architecture",
+    "security",
+    "saas",
+    "code-review",
+    "best-practices",
+    "skills"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Big Tech Architecture Check",
+    "shortDescription": "Architecture and security review with evidence and diagrams",
+    "longDescription": "Review your own codebase against 89 sourced big-tech architecture and security entries. The agent picks matching entries, checks the code read-only and reports a plain-language summary, Mermaid diagram, severity-ordered risk table and file:line evidence.",
+    "developerName": "BURN43",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read"
+    ],
+    "defaultPrompt": [
+      "Check this project with big-tech-architecture-check and explain the top risks.",
+      "Review my payment webhooks and tenant isolation with big-tech-architecture-check."
+    ],
+    "websiteURL": "https://github.com/BURN43/big-tech-architecture",
+    "supportURL": "https://github.com/BURN43/big-tech-architecture/issues"
+  }
+}

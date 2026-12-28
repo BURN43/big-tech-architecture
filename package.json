@@ -1,0 +1,28 @@
+{
+  "name": "big-tech-architecture",
+  "version": "1.0.0",
+  "description": "Engineering patterns from big tech as checkable entries, with tests, diagrams and a skill for coding agents",
+  "license": "MIT",
+  "author": "BURN43",
+  "homepage": "https://github.com/BURN43/big-tech-architecture",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BURN43/big-tech-architecture.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BURN43/big-tech-architecture/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "skills",
+    "architecture",
+    "security",
+    "saas",
+    "code-review"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

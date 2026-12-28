@@ -1,0 +1,364 @@
+flowchart TB
+  %% One cell = own copy of: BFF, core services, subscriptions, metering, invoices, payment service, cache, shards, files, search index, webhook inbox, outbox, stream, queues, workers, scheduler, egress proxy.
+  %% Shared by all cells: edge, gateway with webhook receiver, sessions, limit counters, identity, support access, ledger, reconciliation, data warehouse, privacy service, operations.
+  subgraph CL["🖥️ CLIENTS"]
+    direction LR
+    WEB["Web app"]
+    MOB["Mobile app"]
+    ADM["Admin UI"]
+    PAPI["Partner and customer servers<br/>public API"]
+  end
+
+  subgraph ED["🌍 EDGE"]
+    direction LR
+    DNS["DNS<br/>health checks, switch by hand"]
+    CDN["CDN<br/>static files, cache"]
+    WAF["WAF<br/>DDoS and bot protection"]
+    LB["Load balancer<br/>TLS, health checks"]
+  end
+
+  subgraph GWS["🚪 API GATEWAY, multiple zones"]
+    direction LR
+    GW["Gateway instances<br/>routing, version, request ID"]
+    TOK["Token check"]
+    RL["Rate limit<br/>per tenant and API key"]
+    CELL["Cell router<br/>tenant to cell"]
+    BFF["BFF<br/>web and mobile"]
+    HOOK["Webhook receiver<br/>signature, duplicates"]
+    INB[("Webhook inbox<br/>stored, with event ID")]
+    CMAP[("Cell table<br/>which tenant, which cell, which region")]
+  end
+
+  subgraph IDS["🔐 IDENTITY"]
+    direction LR
+    AUTH["Auth service<br/>login, reset, sessions"]
+    MFA["MFA and passkeys"]
+    SSO["SSO<br/>SAML, OIDC, SCIM"]
+    JWKS["Public keys<br/>JWKS"]
+    UDB[("Identity DB<br/>hashes, factors, with standby")]
+  end
+
+  subgraph SV["⚙️ CORE SERVICES, stateless, autoscaling"]
+    direction LR
+    TEN["Tenants<br/>and users"]
+    CORE["Product core<br/>business logic"]
+    FIL["File service<br/>signed URLs"]
+    SEA["Search service<br/>tenant filter"]
+    AIS["AI service<br/>budget, timeout, fallback"]
+    PERM["Permission service<br/>roles, policies"]
+    AUD["Audit log<br/>append-only table, who did what"]
+    PRIV["Privacy service<br/>delete and export everywhere"]
+    RET["Retention rules<br/>a limit per type of data"]
+  end
+
+  subgraph MO["💶 MONEY"]
+    direction LR
+    SUB["Subscriptions<br/>plans, state machine"]
+    MET["Metering<br/>counts usage"]
+    INV["Invoices<br/>and dunning"]
+    PAY["Payment service<br/>idempotency key"]
+    LED[("Ledger<br/>debits = credits, with standby")]
+    HOLD[("Held postings<br/>could not be posted, nothing is lost")]
+    REC["Reconciliation<br/>with the provider"]
+  end
+
+  subgraph CA["⚡ REDIS, separate instances"]
+    direction LR
+    RC[("Cache<br/>may evict")]
+    RS[("Sessions<br/>with expiry")]
+    RR[("Limit counters")]
+  end
+
+  subgraph DBS["🗄️ DATABASE SCALING"]
+    direction LR
+    SHR["Shard router<br/>by tenant_id"]
+    POOL["Connection pooler<br/>per shard"]
+    P1[("Shard 1<br/>primary")]
+    SB1[("Standby<br/>different zone")]
+    RP1[("Read replicas")]
+    P2[("Shards 2 to N<br/>same setup")]
+    BIG[("Dedicated shard<br/>large customer")]
+  end
+
+  subgraph AS["📨 ASYNC"]
+    direction LR
+    OUT["Outbox relay<br/>reads changes, sends events"]
+    EVS[["Event stream"]]
+    QP[["Queue: payments"]]
+    QM[["Queue: messages"]]
+    QW[["Queue: customer webhooks"]]
+    QL[["Queue: jobs"]]
+    WP["Payment workers<br/>own pool, limit per tenant"]
+    WRK["Job workers<br/>own pool, limit per tenant, scans in a sandbox"]
+    DLQ[["Dead letters<br/>one per queue"]]
+    CRON["Scheduler"]
+    NOT["Notifications<br/>own pool, limit per tenant"]
+    WHO["Webhook delivery<br/>own pool, limit per customer"]
+  end
+
+  subgraph ST["📦 OTHER STORAGE"]
+    direction LR
+    OBJ[("Object storage")]
+    IDX[("Search index")]
+    DWH[("Data warehouse")]
+    BAK[("Backup<br/>point-in-time")]
+    REG2[("Second region<br/>warm standby")]
+  end
+
+  subgraph EX["🤝 THIRD PARTIES"]
+    direction LR
+    IDP["Company login<br/>of the customer"]
+    PSP["Payment provider"]
+    LLM["AI provider"]
+    MAIL["Email and SMS"]
+    KSRV["Customer's server"]
+  end
+
+  subgraph SX["🛡️ SECURITY, applies at every layer"]
+    direction LR
+    ORI["Origin protection<br/>only the edge gets in"]
+    BOT["Bot check<br/>Turnstile, verified on the server"]
+    EGR["Egress proxy<br/>blocks internal addresses"]
+    KMS["Key service<br/>KMS, encryption"]
+    SUPP["Support access<br/>time-limited, logged"]
+    SCAN["Supply chain check<br/>secrets, packages, signature"]
+    SIEM["Attack detection<br/>rules on logs"]
+  end
+
+  subgraph OP["🛠️ OPERATIONS, applies to all services"]
+    direction LR
+    CICD["CI/CD<br/>tests, canary, rollback"]
+    FLAG["Feature flags"]
+    SEC["Secret manager<br/>rotation"]
+    OTEL["Telemetry collector"]
+    OBS["Logs, metrics, traces"]
+    ALR["SLO alerts<br/>on call"]
+    DRP["Failover runbook<br/>RPO, RTO, order, tested"]
+  end
+
+  WEB & MOB & ADM & PAPI -->|resolve address| DNS
+  WEB & MOB & ADM & PAPI ==>|HTTPS| CDN
+  WEB & MOB -->|upload with signed URL| OBJ
+  CDN ==>|not in cache| WAF
+  WAF ==>|checked| ORI
+  ORI ==>|only traffic from the edge| LB
+  LB ==>|distributes| GW
+  ALR -->|region down: a person decides| DRP
+  DRP -->|lock old databases, check lag, promote copies| REG2
+  DRP -.->|replay events, receivers drop duplicates| OUT
+  DRP -->|last step: send traffic to the second region| DNS
+  GW ==>|first: who is asking?| TOK
+  TOK ==>|then: the tenant's limit| RL
+  TOK -->|load keys, cached| JWKS
+  TOK -->|check session| RS
+  RL -->|count| RR
+  RL ==>|then: to the right cell| CELL
+  CELL -->|look up cell| CMAP
+  CELL ==>|web, mobile, admin| BFF
+  CELL ==>|public API| CORE
+  GW -->|webhooks| HOOK
+  GW -->|login| AUTH
+  HOOK -->|determine cell| CMAP
+  HOOK -->|store first, then 2xx| INB
+  INB -.->|process afterwards| QP
+  AUTH -->|second factor| MFA
+  MFA -->|read factors| UDB
+  AUTH -->|read account, check password hash| UDB
+  AUTH -->|business customer| SSO
+  AUTH -->|create session, delete all after a reset| RS
+  AUTH -->|count login attempts| RR
+  SSO -->|account locked: delete sessions| RS
+  AUTH -.->|publishes| JWKS
+  UDB -.->|own outbox: reset email, to the user's cell| OUT
+  NOT -->|create the reset link only when sending| AUTH
+  AUTH -->|log the login, catch up after an outage| AUD
+  AUTH -->|human or bot?| BOT
+  SSO <-->|SAML, OIDC| IDP
+  SSO -->|SCIM: create and lock users| TEN
+  SSO -->|company login changed| AUD
+  BFF ==>|business logic| CORE
+  BFF -->|team and users| TEN
+  BFF -->|get signed URL| FIL
+  BFF -->|search| SEA
+  BFF -->|view and change subscription| SUB
+  BFF -->|support action| SUPP
+  CORE -->|may the user do this?| PERM
+  TEN & FIL & SEA & SUB -->|check permissions| PERM
+  PERM -->|cache permissions, delete on revocation| RC
+  PERM -->|read and change roles| SHR
+  SUPP -->|time-limited permission| PERM
+  SUPP -->|no entry, no access| AUD
+  CORE -->|AI request with budget| AIS
+  CORE -->|same transaction: no entry, no change| AUD
+  TEN -->|user added, changed, locked| AUD
+  PERM -->|role changed| AUD
+  SUB -->|plan changed| AUD
+  PAY -->|refund, manual change, entry first| AUD
+  CICD -->|who released what, entry first| AUD
+  CORE -->|plan and limits| SUB
+  CORE -->|cache first| RC
+  CORE ==>|read, write| SHR
+  TEN & SUB & AUD & FIL -->|save| SHR
+  MET & INV & PAY -->|save| SHR
+  SHR ==>|tenant in shard 1| POOL
+  SHR -->|other tenants, own pooler| P2
+  SHR -->|large customer, own pooler| BIG
+  POOL ==>|write, fresh reads| P1
+  POOL -->|read, slightly stale| RP1
+  P1 -->|replicated synchronously| SB1
+  P1 -.->|replicated asynchronously| RP1
+  P1 & P2 & BIG & UDB & LED & HOLD & CMAP & INB -.->|replicated asynchronously| REG2
+  P1 & P2 & BIG & UDB & LED & HOLD & CMAP & INB & OBJ -.->|back up| BAK
+  OBJ -.->|copy files| REG2
+  FIL -->|check and delete file| OBJ
+  SEA -->|search within the tenant| IDX
+  AIS -->|timeout, breaker| LLM
+  P1 & P2 & BIG -.->|changes| OUT
+  OUT -.->|publish| EVS
+  EVS -.->|index| IDX
+  EVS -.->|analyze| DWH
+  EVS -.->|usage| MET
+  EVS -.->|payment jobs| QP
+  EVS -.->|emails: reset, invoice, reminder| QM
+  EVS -.->|events for customers| QW
+  EVS -.->|scans, imports, exports| QL
+  CRON -.->|scheduled jobs| QL
+  CRON -.->|regularly| REC
+  CRON -.->|billing run| INV
+  QP -.->|fetch| WP
+  QM -.->|fetch| NOT
+  QW -.->|fetch| WHO
+  QL -.->|fetch, fair share per tenant| WRK
+  WP & NOT & WHO & WRK -.->|after last attempt| DLQ
+  WP -->|payment event| PAY
+  WRK -->|virus scan| OBJ
+  NOT -->|send| MAIL
+  WHO -->|check customer address| EGR
+  EGR -->|signed, with retry| KSRV
+  MET -->|total per period| INV
+  SUB -->|plan, prorated costs| INV
+  INV -->|collect amount| PAY
+  PAY -->|pay, re-read status| PSP
+  PAY -->|paid or failed, same transaction| SUB
+  PSP -.->|signed webhook| WAF
+  EVS -.->|post payment and receivable, once per event ID| LED
+  LED -.->|cannot be posted: hold the event, go on with other accounts| HOLD
+  HOLD -.->|post again after the fix, same event ID| LED
+  HOLD -.->|alert| ALR
+  REC -->|must be empty before the month is closed| HOLD
+  REC -->|payments without a posting| SHR
+  REC -->|read postings| LED
+  REC -->|fetch payout report| PSP
+  REC -.->|report difference| ALR
+  TEN -->|request to delete or export| PRIV
+  RET -->|expired data| PRIV
+  PRIV -.->|delete, export| SHR
+  PRIV -.->|delete, export| UDB
+  PRIV -.->|delete, export| OBJ
+  PRIV -.->|delete| IDX
+  PRIV -.->|delete| RC
+  PRIV -.->|delete| DWH
+  PRIV -.->|delete at the provider| MAIL
+  PRIV -.->|delete at the provider| LLM
+  PRIV -.->|remove names, legally required postings stay| LED
+  PRIV -.->|delete again after a restore| BAK
+  PRIV -->|proof: what was deleted, when| AUD
+  RET -.->|backups expire| BAK
+  RET -.->|events expire| EVS
+  RET -.->|logs expire| OBS
+  REG2 -->|key available here too| KMS
+  CICD -.->|rolls out, zone by zone| GW
+  CICD -.->|rolls out, cell by cell| BFF
+  CICD -.->|rolls out, zone by zone| HOOK
+  CICD -.->|rolls out, zone by zone| AUTH
+  CICD -.->|rolls out, zone by zone| MFA
+  CICD -.->|rolls out, zone by zone| SSO
+  CICD -.->|rolls out, cell by cell| CORE
+  CICD -.->|rolls out, cell by cell| TEN
+  CICD -.->|rolls out, cell by cell| FIL
+  CICD -.->|rolls out, cell by cell| SEA
+  CICD -.->|rolls out, cell by cell| AIS
+  CICD -.->|rolls out, cell by cell| PERM
+  CICD -.->|rolls out, cell by cell| AUD
+  CICD -.->|rolls out, zone by zone| SUPP
+  CICD -.->|rolls out, cell by cell| OUT
+  CICD -.->|rolls out, cell by cell| WRK
+  CICD -.->|rolls out, cell by cell| WP
+  CICD -.->|rolls out, zone by zone| PRIV
+  CICD -.->|rolls out, cell by cell| NOT
+  CICD -.->|rolls out, cell by cell| WHO
+  CICD -.->|rolls out, cell by cell| SUB
+  CICD -.->|rolls out, cell by cell| MET
+  CICD -.->|rolls out, cell by cell| INV
+  CICD -.->|rolls out, cell by cell| PAY
+  CICD -.->|rolls out, zone by zone| REC
+  CICD -->|before every release| SCAN
+  CORE -->|feature on or off?| FLAG
+  CORE -->|get credentials| SEC
+  SEC -->|key| KMS
+  UDB & BAK & P1 & P2 & BIG & LED & HOLD & OBJ & INB & IDX & DWH -->|encrypted with| KMS
+  GW & CORE & WRK & WP & PAY -.->|telemetry| OTEL
+  OTEL -.->|save| OBS
+  OBS -->|target missed| ALR
+  DLQ -.->|back to the original queue after the fix| QP
+  DLQ -.->|back to the original queue after the fix| QM
+  DLQ -.->|back to the original queue after the fix| QW
+  DLQ -.->|back to the original queue after the fix| QL
+  DLQ -.->|alert| ALR
+  WAF -.->|blocked requests| SIEM
+  AUTH -.->|failed attempts| SIEM
+  AUD -.->|suspicious actions| SIEM
+  SIEM -.->|alert| ALR
+  DRP -->|before customers come in: re-read payments from the provider| PAY
+
+  classDef cl fill:#dbeafe,stroke:#2563eb,color:#0f172a,stroke-width:2px
+  classDef ed fill:#cffafe,stroke:#0891b2,color:#0f172a,stroke-width:2px
+  classDef gw fill:#e0e7ff,stroke:#4f46e5,color:#0f172a,stroke-width:2px
+  classDef id fill:#fce7f3,stroke:#db2777,color:#0f172a,stroke-width:2px
+  classDef sv fill:#dcfce7,stroke:#16a34a,color:#0f172a,stroke-width:2px
+  classDef mo fill:#fef9c3,stroke:#ca8a04,color:#0f172a,stroke-width:2px
+  classDef ca fill:#fee2e2,stroke:#dc2626,color:#0f172a,stroke-width:2px
+  classDef db fill:#ede9fe,stroke:#7c3aed,color:#0f172a,stroke-width:2px
+  classDef as fill:#ffedd5,stroke:#ea580c,color:#0f172a,stroke-width:2px
+  classDef st fill:#ccfbf1,stroke:#0d9488,color:#0f172a,stroke-width:2px
+  classDef ex fill:#e7e5e4,stroke:#57534e,color:#0f172a,stroke-width:2px
+  classDef op fill:#e2e8f0,stroke:#334155,color:#0f172a,stroke-width:2px
+  class WEB,MOB,ADM,PAPI cl
+  class DNS,CDN,WAF,LB ed
+  class GW,TOK,RL,CELL,BFF,HOOK,INB,CMAP gw
+  class AUTH,MFA,SSO,JWKS,UDB id
+  class TEN,CORE,FIL,SEA,AIS,PERM,AUD,PRIV,RET sv
+  class SUB,MET,INV,PAY,LED,HOLD,REC mo
+  class RC,RS,RR ca
+  class SHR,POOL,P1,SB1,RP1,P2,BIG db
+  class OUT,EVS,QP,QM,QW,QL,WP,WRK,DLQ,CRON,NOT,WHO as
+  class OBJ,IDX,DWH,BAK,REG2 st
+  class IDP,PSP,LLM,MAIL,KSRV ex
+  class CICD,FLAG,SEC,OTEL,OBS,ALR,DRP op
+  style CL fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+  style ED fill:#ecfeff,stroke:#0891b2,color:#164e63
+  style GWS fill:#eef2ff,stroke:#4f46e5,color:#312e81
+  style IDS fill:#fdf2f8,stroke:#db2777,color:#831843
+  style SV fill:#f0fdf4,stroke:#16a34a,color:#14532d
+  style MO fill:#fefce8,stroke:#ca8a04,color:#713f12
+  style CA fill:#fef2f2,stroke:#dc2626,color:#7f1d1d
+  style DBS fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95
+  style AS fill:#fff7ed,stroke:#ea580c,color:#7c2d12
+  style ST fill:#f0fdfa,stroke:#0d9488,color:#134e4a
+  style EX fill:#fafaf9,stroke:#57534e,color:#292524
+  style SX fill:#fff1f2,stroke:#be123c,color:#881337
+  style OP fill:#f8fafc,stroke:#334155,color:#0f172a
+  classDef sx fill:#fef2f2,stroke:#be123c,color:#0f172a,stroke-width:2px
+  class ORI,BOT,EGR,KMS,SUPP,SCAN,SIEM sx
+  linkStyle 0,1,2,3,4,5,6,7,8,9 stroke:#2563eb
+  linkStyle 10,11,13,217 stroke:#0891b2
+  linkStyle 12,59,60,132,220 stroke:#be123c
+  linkStyle 221,14,15,16,17,67,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,193,210,211 stroke:#334155
+  linkStyle 18,19,20,21,22,23,24,25,26,27,28,29,30,31,46,47,48,49,50,51,91,92,99,100,202,205 stroke:#4f46e5
+  linkStyle 32,33,34,35,36,37,38,39,40,42,43,44,45,88,96,194,218 stroke:#db2777
+  linkStyle 41,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,139,207,208,212,213,214,215,216 stroke:#ea580c
+  linkStyle 52,53,54,55,57,58,61,62,63,64,68,69,70,71,73,74,103,104,105,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,191,192,206,219 stroke:#16a34a
+  linkStyle 56,65,66,72,75,76,77,89,90,97,98,133,134,135,136,137,140,141,142,143,144,145,146,147,199,200,209 stroke:#ca8a04
+  linkStyle 78,79,80,81,82,83,84,85,86,87,93,94,95,106,107,108,196,197,198 stroke:#7c3aed
+  linkStyle 101,102,164,195,201,203,204 stroke:#0d9488
+  linkStyle 138 stroke:#57534e

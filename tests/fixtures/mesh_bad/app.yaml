@@ -1,0 +1,21 @@
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: default, namespace: shop}
+spec:
+  mtls:
+    mode: PERMISSIVE
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: orders, namespace: shop}
+spec:
+  template:
+    metadata:
+      annotations:
+        sidecar.istio.io/inject: "false"
+    spec:
+      containers:
+        - name: orders
+          env:
+            - {name: PAYMENTS_URL, value: "http://payments.shop.svc.cluster.local:8080"}
+            - {name: DATABASE_URL, value: "postgres://u@db.shop.svc:5432/app?sslmode=disable"}

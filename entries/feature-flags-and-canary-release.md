@@ -1,0 +1,18 @@
+# Rolling out changes at low risk (feature flags and canary release)
+- Sources (read on 2026-12-26):
+  1. Pete Hodgson, "Feature Toggles (aka Feature Flags)", martinfowler.com, https://martinfowler.com/articles/feature-toggles.html, 2017-10-09
+  2. Google SRE Workbook, chapter 16 "Canarying Releases", https://sre.google/workbook/canarying-releases/, Copyright 2018 (O'Reilly)
+- Problem: New code goes to everyone in one step. Errors only become visible with real traffic. Flags pile up, are never removed and stay untested.
+- Core idea (own words):
+  - Kinds of flags (source 1): release toggle (ship unfinished code, lifetime of days to 2 weeks, separates delivery from activation), experiment toggle (A/B, hours to weeks), ops toggle (emergency switch under load, quick to flip), permissioning toggle (premium/beta, years). Manage each kind differently (lifetime and speed of change). In practice: make the flag state visible through an endpoint, keep a description and expiry date in the configuration, use the convention that off means the old behavior. Testing: the current production configuration and planned changes on and off, not all combinations. Toggle points for user-related flags at the edge, technical flags inside the service. Flags are inventory with a carrying cost: create the removal task when you create the flag, set a limit, use expiry "time bombs". As a warning, the source names Knight Capital's 460 million dollar mistake.
+  - Canary (source 2): New version only for a small part of the traffic, compared with the control group. The source's worked example: 20% errors at a 5% canary share = 1% overall errors instead of 20%; the effect on the error budget is proportional to the exposed traffic. Metrics: few (about a dozen at most), close to user problems (error codes, latency), attributable and not influenced by neighboring processes. A before/after comparison over time is unreliable (day of the week, load). Several stages (small, then larger), only one canary at a time, match the duration to the release cadence, mind peak-load windows.
+- Decision rule: If a change reaches users and is not trivial to undo, then canary first (small share + comparison metric + automatic stop). If code should be integrated early but not be visible yet, use a release flag with an expiry date. If load/an outage threatens, use an ops flag as an emergency switch that can be flipped without a deployment.
+- When not to use: Database migrations and schema changes can rarely be separated by flag/canary (they need their own plan; not covered in the sources). Very little traffic: a canary gives no signal. Too many flags without cleanup.
+- Unverified / gap: Both sources are from 2017/2018; tool examples (App Engine) do not transfer. The rollback/blue-green chapter of the SRE source was only skimmed. Martin Fowler's separate page on canary release was loaded but not read.
+- Check in your own code:
+  1. Where are the flags? (`rg -n -i 'feature[_-]?flag|featureEnabled|isEnabled\(|useFlag|variation\(|(NEXT_PUBLIC_)?FEATURE_|\bENABLE_|\bflags\.' .`) Per flag: kind, owner, expiry date present?
+  2. Oldest flags (git blame) in place for longer than ~2 weeks as a release flag? Remove or repurpose them.
+  3. Can you query the flag state in the running system (admin/endpoint)?
+  4. Is there an emergency switch for expensive or new features (export, search, recommendations) that can be flipped without a deploy?
+  5. Rollout: can a deployment go to part of the traffic (gateway weights, hosting setting)? Is there an automatic rollback on error rate/latency?
+  6. Are tests run with the flag on AND off (CI matrix)?

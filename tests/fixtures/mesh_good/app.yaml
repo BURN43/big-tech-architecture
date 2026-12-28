@@ -1,0 +1,18 @@
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: default, namespace: shop}
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: orders, namespace: shop}
+spec:
+  template:
+    spec:
+      containers:
+        - name: orders
+          env:
+            - {name: PAYMENTS_URL, value: "http://payments.shop.svc.cluster.local:8080"}   # http ok: mesh encrypts (STRICT)
+            - {name: DATABASE_URL, value: "postgres://u@db.shop.svc:5432/app?sslmode=require"}

@@ -1,0 +1,48 @@
+# Subscription billing: state machine through webhooks, dunning, cancellation at period end, proration, trial
+- Topic: Modeling subscriptions with a payment provider (here the Stripe docs as an example) in your own application. Risk: high (wrong access, wrong amounts, lost revenue). Keywords: subscription, past_due, unpaid, canceled, trialing, invoice.paid, invoice.payment_failed, cancel_at_period_end, proration, smart-retries, dunning, webhook, event-id, ordering, trial_will_end
+- Sources (read 2026-12-26, only the pages named):
+  1. Stripe docs "Using webhooks with subscriptions", https://docs.stripe.com/billing/subscriptions/webhooks
+  2. Stripe docs "Webhooks" (sections on event ordering, duplicates, retries), https://docs.stripe.com/webhooks
+  3. Stripe docs "Smart Retries", https://docs.stripe.com/billing/revenue-recovery/smart-retries
+  4. Stripe docs "Change subscriptions" (introduction to proration), https://docs.stripe.com/billing/subscriptions/change
+  5. Stripe changelog, API version 2025-03-31 "Basil" (read 2026-12-28), https://docs.stripe.com/changelog
+  All of this is documentation from a single provider; other providers (Paddle, Chargebee, Adyen) not read.
+- Summary (own words):
+  - State machine (docs): `trialing`, `active`, `past_due` (last invoice failed/not attempted), `unpaid` (only if configured that way in the dashboard), `canceled` (final state, can no longer be changed). Revoke access on `canceled` or `unpaid`; on `past_due`, notify the customer. The payment status comes from the subscription status, not from the mere arrival of an event.
+  - Recommended flow for `invoice.paid`: fetch the related subscription and check that it is `active`, only then extend the access period; depending on the setting, a paid invoice does not automatically set `active`.
+  - Webhooks: Stripe guarantees no ordering (example: `subscription.created`, `invoice.created`, `invoice.paid` can arrive swapped). Event timestamps in seconds are not enough for ordering, so store event IDs (duplicates) and fetch missing objects through the API. Duplicates are possible. On errors, delivery is retried for up to three days with exponential backoff (live mode).
+  - Dunning: Smart Retries tries failed payments again at suitable times; the number and period can be set (1 week to 2 months). No retry without a payment method, on hard decline codes and for payment methods without retry support. After the attempts end, the setting decides whether the subscription becomes `canceled` or `unpaid`. Enter the new payment method where the payment failed (subscription default before customer default).
+  - Trial: `customer.subscription.trial_will_end` arrives 3 days before the trial ends (shorter trials: immediately); then check whether a payment method exists and notify if necessary.
+  - Proration: Changes to price, quantity, period or items create prorations and possibly invoices; metadata, payment method, tax settings and discounts do not. A preview is possible through the API. If you combine a discount and a price change in one call, Stripe calculates with the new discount state.
+- Decision/rationale: The provider is the truth about the subscription state, your own database is only a copy. Webhooks are hints that something has changed: store the event first, confirm it, then fetch the state from the provider instead of trusting the content of a possibly old event. Calculate access from the stored expiry date plus status, not from the last event. An event only counts as a duplicate once it was **processed**, not when it was merely received. Otherwise an event that arrives before the provider API knows the subscription is lost for good: it was answered with 2xx, so the provider does not send it again, and a redelivery would be thrown away as a duplicate (own conclusion, reproduced in the test).
+- Decision rule: For each webhook: verify the signature (`payment-webhook-forgery`) -> store the event with a unique ID and the state `open` -> answer 2xx -> a worker fetches the object through the API -> in ONE database transaction write the status, the period end and the event state `done`. If the object is not there yet or the API fails, the event stays `open` and is retried with growing pauses; open events older than a few minutes raise an alert. A redelivery of a `done` event does nothing, a redelivery of an `open` event may trigger the processing again. Period end: since API version 2025-03-31 it is on the items: `items.data[].current_period_end`, no longer on the subscription itself; it can differ per item. Cancellation at period end (`cancel_at_period_end`): access until the period end, the status stays `active`. `past_due`: grace period with a notice; `unpaid`/`canceled`: access removed. Amounts in whole cents as an integer; document commercial rounding. Avoid double money bookings: `idempotency`, `saas-ledger-double-entry-bookkeeping`.
+- When not to use: One-off purchases without a subscription do not need this state machine. Taxes/VAT (display, reverse charge, OSS, tax ID validation) are not part of this entry, see [saas-taxes-vat-sales-tax](saas-taxes-vat-sales-tax.md). Refunds and chargebacks: [payments-refunds-disputes-pci](payments-refunds-disputes-pci.md). Credit notes and invoice numbers: [invoices-numbers-credit-notes-e-invoicing](invoices-numbers-credit-notes-e-invoicing.md). Which features a plan unlocks, and downgrades: [saas-tenant-onboarding-entitlements-downgrade](saas-tenant-onboarding-entitlements-downgrade.md). Multi-currency rounding: not read. The proration formula (difference times remaining days divided by period days) is my simplification, Stripe calculates according to its own documentation (not read in detail).
+
+## Verify
+- Static (project: TypeScript/Node, Prisma, Next.js, Python):
+  - `rg -n "constructEvent|stripe-signature|webhooks\.construct_event|customer\.subscription\.|invoice\.(paid|payment_failed)" -g "*.{ts,tsx,js,py}" .`: webhook handlers and handled types.
+  - `rg -n "event\.id|processedEvent|ProcessedEvent|stripeEventId|@unique" -g "*.{ts,js,py,prisma}" .`: event ID stored with a unique constraint?
+  - `rg -n "subscriptions\.retrieve|invoices\.retrieve|\.retrieve\(" -g "*.{ts,js,py}" .`: state fetched again instead of taken from the event content?
+  - `rg -n "event\.created|created\s*[<>]|updatedAt\s*[<>]" .`: ordering by timestamp (unsafe)?
+  - `rg -n "cancel_at_period_end|current_period_end|currentPeriodEnd|trial_end|past_due|unpaid|canceled" .`: does the access check use status and period end?
+  - `rg -n "proration_behavior|upcoming|createPreview|parseFloat|toFixed|\* 100" -g "*.{ts,js,py}" .`: amounts as floating point numbers?
+- Result table (fill in, "ok" without evidence = only read):
+
+| Check | ok / gap / unclear | Evidence | Smallest fix |
+|---|---|---|---|
+| Webhook signature verified | | file:line | `constructEvent` with the raw body |
+| Event ID stored (unique), only a **processed** event is skipped as a duplicate | | Prisma schema, handler | table with `eventId` unique and state `open`/`done` |
+| Event arrives before the provider API knows the object: it stays open and is retried | | file:line | worker for open events, alert on old ones |
+| State fetched through the API or version checked; an old status does not overwrite a new one | | file:line | `retrieve` in the handler |
+| `invoice.paid` before `subscription.created` does not lead to loss | | file:line | fetch the subscription from the provider and create it |
+| `canceled` is a final state in your own model | | file:line | do not allow a transition back |
+| Cancellation at period end: access until `items.data[].current_period_end` (old API versions: on the subscription) | | file:line | access from the date, not from the flag |
+| `past_due`: grace period plus notice; `unpaid`: access removed | | file:line | define the status mapping |
+| Dunning setting chosen deliberately (retry period, final state) | | Provider dashboard | write down the setting |
+| `trial_will_end` handled, payment method present? | | file:line | handler + email |
+| Amounts as whole cents, rounding defined | | file:line | integer cents, no `float` |
+| Taxes/VAT clarified | | Document | check with [saas-taxes-vat-sales-tax](saas-taxes-vat-sales-tax.md) and a tax adviser |
+
+- Dynamic (local): `python3 tests/billing-webhooks.py selftest` starts `tests/fixtures/billing_server.py` (bad/lost/good, no real provider): event out of order (`canceled` followed by an old `past_due`), duplicate event ID, `invoice.paid` before the subscription, event before the provider API knows the subscription (must be caught up, counted once), cancellation at period end (access until the end, not after), `past_due` with a grace period, `unpaid` without access, proration 1000 -> 3000 cents at 15/30 days = 1000, rounding 33 cents. bad reports 8 gaps, `lost` (marks the event as done too early) exactly one, good none. Your own test server with the same contract: `python3 tests/billing-webhooks.py URL`. The output ends with `RESULT: ok` or `RESULT: gap`.
+- Not verified: the real Stripe flow and signatures, time zones/period changes, credit notes/refunds/chargebacks, taxes, multi-currency, several invoices per subscription (status resolution), concurrent webhook processing across several processes (the fixture has one process and one lock), a timestamp or version strategy as an alternative to fetching again.
+- Self-assessment QUALITY.md: 1 source read 2; 2 core idea with mechanism/numbers 2 (3 days, 1 week to 2 months, ordering); 3 rule + when not to use 2 (taxes in their own entry); 4 checks 2; 5 source diversity 0 to 1 (only one provider, four pages) = 8 to 9/10, honestly 8.

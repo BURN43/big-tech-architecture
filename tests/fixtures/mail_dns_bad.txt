@@ -1,0 +1,5 @@
+# Example records (invented) with typical errors: two SPF records with +all, DKIM key too short/empty, DMARC only p=none without report.
+TXT example.test v=spf1 include:_spf.mailer.example.test +all
+TXT example.test v=spf1 a mx -all
+TXT sel1._domainkey.example.test v=DKIM1; k=rsa; p=
+TXT _dmarc.example.test v=DMARC1; p=none
