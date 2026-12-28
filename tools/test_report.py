@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Runs all selftests and writes TEST-RESULTS.md. Usage: python3 tools/test_report.py   Exit code = that of tests/run-selftests.sh."""
+"""Runs all selftests and writes a summary to TEST-RESULTS.md.
+
+Usage: python3 tools/test_report.py [--full [PATH]]   Exit code = that of tests/run-selftests.sh.
+The full output of every test is written only when --full is given (default PATH:
+ test-results/TEST-RESULTS-FULL.md, which is not committed).
+"""
 import datetime, glob, os, platform, re, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
@@ -60,7 +65,16 @@ def versions():
     return out
 
 
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    full_path = None
+    if argv:
+        if argv[0] == "--full" and len(argv) == 1:
+            full_path = "test-results/TEST-RESULTS-FULL.md"
+        elif argv[0] == "--full" and len(argv) == 2:
+            full_path = argv[1]
+        else:
+            sys.exit("Usage: python3 tools/test_report.py [--full [PATH]]")
     with tempfile.TemporaryDirectory() as d:
         run = subprocess.run(["sh", "tests/run-selftests.sh"], env={**os.environ, "LOG_DIR": d}, capture_output=True, text=True)
         logs = {os.path.basename(p)[:-4]: (read(p), int(read(p[:-4] + ".code"))) for p in sorted(glob.glob(d + "/*.log"))}
@@ -78,11 +92,26 @@ def main():
            "| Test | What it checks | Result | Used by |", "|---|---|---|---|"]
     for name, (log, code) in logs.items():
         out.append("| [%s](tests/%s) | %s | %s | %s |" % (name, name, about(name), STATUS.get(code, "**failed**"), entries_for(name)))
-    out += ["", "## Full output", "", "Open a test to see each flaw it found. Port numbers and temporary folders are replaced.", ""]
-    for name, (log, code) in logs.items():
-        out += ["<details>", "<summary>%s: %s</summary>" % (name, STATUS.get(code, "failed")), "", "```text", clean(log), "```", "", "</details>", ""]
     with open("TEST-RESULTS.md", "w", encoding="utf-8") as f:
-        f.write("\n".join(out).rstrip() + "\n")
+        f.write("\n".join(out + [
+            "",
+            "The full output of each selftest is attached to the GitHub release or can be generated locally:",
+            "",
+            "```sh",
+            "python3 tools/test_report.py --full test-results/TEST-RESULTS-FULL.md",
+            "```",
+            "",
+            "The `test-results/` folder is git-ignored so the skill payload stays small.",
+        ]).rstrip() + "\n")
+    if full_path:
+        full = out + ["", "## Full output", "", "Open a test to see each flaw it found. Port numbers and temporary folders are replaced.", ""]
+        for name, (log, code) in logs.items():
+            full += ["<details>", "<summary>%s: %s</summary>" % (name, STATUS.get(code, "failed")), "", "```text", clean(log), "```", "", "</details>", ""]
+        parent = os.path.dirname(full_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(full_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(full).rstrip() + "\n")
     print(run.stdout.strip().splitlines()[-1])
     return run.returncode
 

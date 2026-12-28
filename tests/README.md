@@ -25,7 +25,7 @@ This runs all selftests in parallel in about half a minute. A selftest starts th
 
 One test alone: `python3 tests/sec-ssrf.py selftest`. Keep the full output of every test: `LOG_DIR=results sh tests/run-selftests.sh`.
 
-The results of the last run are in [TEST-RESULTS.md](../TEST-RESULTS.md). `python3 tools/test_report.py` runs everything again and rewrites that page.
+The summary of the last run is in [TEST-RESULTS.md](../TEST-RESULTS.md). `python3 tools/test_report.py` runs everything again and rewrites the summary. Add `--full test-results/TEST-RESULTS-FULL.md` to also write the full output of every test; that folder is git-ignored and the full output is attached to GitHub releases.
 
 ## Testing your project
 

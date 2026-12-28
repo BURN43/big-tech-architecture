@@ -17,7 +17,7 @@ def anchors(path):
     return found
 
 bad = []
-docs = sorted(p for p in glob.glob("**/*.md", recursive=True))
+docs = sorted(p for p in glob.glob("**/*.md", recursive=True) if not p.startswith("test-results/"))
 for doc in docs:
     for link in re.findall(r"\]\(<?([^)>\s]+)>?\)", no_code(read(doc))):
         if re.match(r"[a-z]+:", link): continue
