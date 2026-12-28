@@ -35,7 +35,9 @@ for p in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".cod
         json.loads(read(p))
     except (OSError, ValueError) as e:
         bad.append("%s: invalid JSON (%s)" % (p, e))
-for p in ("skills/big-tech-architecture-check/SKILL.md", "skill-router/SKILL.md"):
+if read("SKILL.md") != read("skills/big-tech-architecture-check/SKILL.md"):
+    bad.append("SKILL.md and skills/big-tech-architecture-check/SKILL.md differ")
+for p in ("SKILL.md", "skills/big-tech-architecture-check/SKILL.md", "skill-router/SKILL.md"):
     m = re.match(r"^---\n(.*?)\n---\n", read(p), re.S)
     if not m:
         bad.append("%s: missing frontmatter" % p); continue
