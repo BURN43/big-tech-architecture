@@ -70,14 +70,17 @@ sh tools/install-skill.sh --list                 # show every target and folder
 sh tools/install-skill.sh claude codex cursor   # only named agents
 sh tools/install-skill.sh /path/to/skills       # custom skills folder
 sh tools/install-skill.sh --check all           # verify SKILL.md and INDEX.md are readable
+sh tools/install-skill.sh --update all          # refresh installed copies and links
+sh tools/install-skill.sh --uninstall all       # remove only this skill
 ```
 
 The installer never overwrites another skill. Start a new agent session after installing.
 
 ### Copy or link
 
-- **Default (`--copy`)** copies the self-contained skill. It works in sandboxed agents and agents that ignore symlinks. After `git pull`, refresh it with `sh tools/install-skill.sh --force all`.
-- **`--link`** creates a symlink to this repository (`sh tools/install-skill.sh --link claude`). Updates arrive with `git pull`, but the agent must be able to read this repository path. Switch between modes with `--force`.
+- **Default (`--copy`)** copies the self-contained skill. It works in sandboxed agents and agents that ignore symlinks. After `git pull`, refresh it with `sh tools/install-skill.sh --update all`.
+- **`--link`** creates a symlink to this repository (`sh tools/install-skill.sh --link claude`). Updates arrive with `git pull`, but the agent must be able to read this repository path.
+- **`--update`** keeps each existing install's mode, so copies stay copies and links stay links. Add `--copy` or `--link` to switch the mode, or use `--force` to overwrite an existing install. With `all`, missing targets are skipped.
 
 The skill finds its knowledge base by checking `$BIG_TECH_KB`, then the folder of `SKILL.md`, then its parent and grandparent (`skills/big-tech-architecture-check/SKILL.md` in this repository). If none contains `INDEX.md`, the agent asks for the path.
 
@@ -106,10 +109,10 @@ This table is an invented example.
 
 ## Update and remove
 
-- **Update a copy:** `git pull` in this folder, then `sh tools/install-skill.sh --force all`.
-- **Update a link:** `git pull` in this folder; the link stays valid.
+- **Update installed copies and links:** `git pull` in this folder, then `sh tools/install-skill.sh --update all`. The installer refreshes only existing installs and preserves each copy or link mode.
 - **Verify an install:** `sh tools/install-skill.sh --check all`.
-- **Remove a skill install:** delete the `big-tech-architecture-check` folder or link in the agent's skills folder, for example `rm -rf ~/.claude/skills/big-tech-architecture-check`. For a link, `rm ~/.claude/skills/big-tech-architecture-check` removes only the link.
+- **Remove a skill install:** `sh tools/install-skill.sh --uninstall all`, or name targets such as `claude codex`. Foreign folders are never removed. A missing named target reports an error; `--uninstall all` skips targets that were not installed. Links are removed without touching the repository.
+- **Switch copy and link:** `sh tools/install-skill.sh --update --link claude` or `--update --copy claude`.
 - **Remove a plugin:** use the agent's plugin manager, for example `claude plugin uninstall big-tech-architecture-check@big-tech-architecture` or `codex plugin remove big-tech-architecture-check@big-tech-architecture`.
 
 ## Problems

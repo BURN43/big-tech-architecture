@@ -42,6 +42,8 @@ If you are a coding agent asked to install this skill, follow these steps. Do no
 
    Every line must say `ok` and point to a folder that contains `INDEX.md`.
 
+   Later, after a `git pull`, refresh installed copies and links with `sh tools/install-skill.sh --update all`. Remove them with `sh tools/install-skill.sh --uninstall all`.
+
 4. Remove the temporary clone and tell the user to start a new agent session. Then use the skill by name:
 
    - Claude Code: `/big-tech-architecture-check check the payment webhooks`

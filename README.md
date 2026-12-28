@@ -359,7 +359,7 @@ A search without a hit is also `unclear`. It only means that this spelling was n
 | `entries/` | The knowledge entries |
 | [tests/](tests/README.md) | Tests, example servers and selftests |
 | [docs/INSTALL.md](docs/INSTALL.md) | Install for Claude, Codex, Cursor, OpenCode, Gemini, Copilot and other agents |
-| [tools/install-skill.sh](tools/install-skill.sh) | Installer with copy, link, check and all-agent targets |
+| [tools/install-skill.sh](tools/install-skill.sh) | Installer with copy, link, update, uninstall, check and all-agent targets |
 | [tools/verify.sh](tools/verify.sh) | Local checks: docs, installer tests and selftests |
 | [docs/REPORT-TEMPLATE.md](docs/REPORT-TEMPLATE.md) | Required report structure and style rules |
 | [docs/EXAMPLE-REPORT.md](docs/EXAMPLE-REPORT.md) | Report on the example server |

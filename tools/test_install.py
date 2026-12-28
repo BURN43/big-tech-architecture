@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests tools/install-skill.sh in a temporary HOME. Usage: python3 tools/test_install.py"""
+"""Tests tools/install-skill.sh in a temporary HOME, including update and uninstall. Usage: python3 tools/test_install.py"""
 import os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -87,6 +87,47 @@ def main():
         p = run(home2, "--check", "cursor")
         ok(p.returncode != 0 and "MISSING:" in p.stdout, "--check accepted a missing install", p)
 
+        # Update refreshes a copy and removes local markers.
+        with open(skill, "a") as f: f.write(marker)
+        p = run(home, "--update", "claude")
+        ok(p.returncode == 0 and "Updated (copy)" in p.stdout, "--update failed for a copy", p)
+        ok(marker not in open(skill).read(), "--update kept a local marker", p)
+
+        # Update preserves link mode and keeps the symlink.
+        p = run(home2, "--update", "claude")
+        ok(p.returncode == 0 and "Updated (link)" in p.stdout and os.path.islink(link), "--update did not preserve link mode", p)
+        ok(os.path.realpath(link) == os.path.join(ROOT, "skills", "big-tech-architecture-check"), "--update changed the link target", p)
+
+        # Update refuses foreign folders and does not install missing named targets.
+        foreign_before = open(os.path.join(home, ".cursor", "skills", "big-tech-architecture-check", "SKILL.md")).read()
+        p = run(home, "--update", "cursor")
+        ok(p.returncode != 0 and "belongs to something else" in p.stderr, "--update touched a foreign skill", p)
+        ok(open(os.path.join(home, ".cursor", "skills", "big-tech-architecture-check", "SKILL.md")).read() == foreign_before, "foreign skill changed during update", p)
+        home4 = os.path.join(tmp, "home4")
+        os.makedirs(home4)
+        p = run(home4, "--update", "claude")
+        ok(p.returncode != 0 and "Not installed:" in p.stderr, "--update accepted a missing install", p)
+
+        # Update --all refreshes installed targets only, without creating new ones.
+        p = run(home4, "claude")
+        ok(p.returncode == 0, "install before update --all failed", p)
+        p = run(home4, "--link", "cursor")
+        ok(p.returncode == 0, "link install before update --all failed", p)
+        p = run(home4, "--update", "all")
+        ok(p.returncode == 0 and "Updated (copy)" in p.stdout and "Updated (link)" in p.stdout, "update --all failed", p)
+        ok(not os.path.exists(os.path.join(home4, ".codex")), "update --all created a missing target", p)
+
+        # Uninstall removes copies and links only, leaves foreign folders alone and reports missing named targets.
+        p = run(home4, "--uninstall", "claude")
+        ok(p.returncode == 0 and not os.path.exists(os.path.join(home4, ".claude", "skills", "big-tech-architecture-check")), "uninstall did not remove a copy", p)
+        p = run(home4, "--uninstall", "cursor")
+        ok(p.returncode == 0 and not os.path.lexists(os.path.join(home4, ".cursor", "skills", "big-tech-architecture-check")), "uninstall did not remove a link", p)
+        ok(os.path.isfile(os.path.join(ROOT, "skills", "big-tech-architecture-check", "SKILL.md")), "uninstall removed the source skill")
+        p = run(home4, "--uninstall", "claude")
+        ok(p.returncode != 0 and "Not installed:" in p.stderr, "uninstall accepted a missing install", p)
+        p = run(home, "--uninstall", "cursor")
+        ok(p.returncode != 0 and "belongs to something else" in p.stderr, "uninstall touched a foreign skill", p)
+        ok("other-skill" in open(os.path.join(home, ".cursor", "skills", "big-tech-architecture-check", "SKILL.md")).read(), "foreign skill changed during uninstall", p)
         # Custom folder target and "all".
         custom = os.path.join(tmp, "my skills")
         p = run(home2, custom)
@@ -97,6 +138,12 @@ def main():
         ok(p.returncode == 0 and open(os.path.join(home3, ".claude", "skills", "big-tech-architecture-check", "INDEX.md")).read(), "all install failed", p)
         p = run(home3, "--check", "all")
         ok(p.returncode == 0, "--check all failed", p)
+        p = run(home3, "--update", "all")
+        ok(p.returncode == 0 and "Updated" in p.stdout, "update all failed", p)
+        p = run(home3, "--uninstall", "all")
+        ok(p.returncode == 0 and not os.path.exists(os.path.join(home3, ".claude", "skills", "big-tech-architecture-check")), "uninstall all failed", p)
+        ok(not os.path.exists(os.path.join(home3, ".codex", "skills", "big-tech-architecture-check")), "uninstall all left a target behind", p)
+        ok(not os.path.exists(os.path.join(home3, ".agents", "skills", "big-tech-architecture-check")), "uninstall all left universal copy behind", p)
         print("Installer tests: ok")
         return 0
     finally:
