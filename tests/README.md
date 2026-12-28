@@ -21,7 +21,7 @@ Run them only against local servers or your own test systems, never against live
 sh tests/run-selftests.sh
 ```
 
-This runs all selftests in parallel in about half a minute. A selftest starts the bundled example servers in `fixtures/`: `bad` has known flaws that the test must find, `good` is the control run that must stay clean. A passed selftest says nothing about your project.
+This runs all selftests in about a minute. `JOBS=4` limits how many bundles run in parallel; the bundles that measure response time or run timed shell checks always run alone so a busy CI machine does not distort them. A selftest starts the bundled example servers in `fixtures/`: `bad` has known flaws that the test must find, `good` is the control run that must stay clean. A passed selftest says nothing about your project.
 
 One test alone: `python3 tests/sec-ssrf.py selftest`. Keep the full output of every test: `LOG_DIR=results sh tests/run-selftests.sh`.
 

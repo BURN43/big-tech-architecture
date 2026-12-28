@@ -63,7 +63,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 if GOOD and fails.get(email, 0) >= 5: return self.send(429, {"error": "Too many attempts"})
             if not GOOD:
                 if not known: return self.send(404, {"error": "Unknown user"})
-                time.sleep(0.08)                                   # simulated: the expensive check only runs for a known user
+                time.sleep(0.12)                                   # simulated: the expensive check only runs for a known user
                 ok = check_pw(USERS[email], str(d.get("password", "")))
             else:
                 ok = check_pw(USERS[email] if known else DUMMY, str(d.get("password", ""))) and known

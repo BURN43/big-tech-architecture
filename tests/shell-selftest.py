@@ -57,7 +57,7 @@ for t in CASES:
         p = ports()
         while {p, p + 1} & used: p = ports()
         used |= {p, p + 1}; jobs.append((t, m, p))
-with concurrent.futures.ThreadPoolExecutor(6) as pool:
+with concurrent.futures.ThreadPoolExecutor(3) as pool:
     results = list(pool.map(case, jobs))
 for test, mode, code, right, out in results:
     print("--- %s, %s: exit %d, %s\n%s" % (test, {"off": "server off"}.get(mode, mode), code, "as expected" if right else "WRONG", out.rstrip()))

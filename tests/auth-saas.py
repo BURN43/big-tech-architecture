@@ -26,9 +26,13 @@ def run(base):
     rec("Login: same response for known/unknown account", a[0] == g[0] and a[1] == g[1], f"known {a[0]} {a[1]}; unknown {g[0]} {g[1]}")
     ra = call("POST", "/reset/request", {"email": "alice@example.com"}); rg = call("POST", "/reset/request", {"email": "ghost@example.com"})
     rec("Reset request: same response for known/unknown account", ra[0] == rg[0] and ra[1] == rg[1], f"known {ra[0]}; unknown {rg[0]}")
-    # 2. Enumeration: timing (4 measurements each, median)
-    tk = statistics.median(call("POST", "/login", {"email": "alice@example.com", "password": "wrong%d" % i})[2] for i in range(4))
-    tu = statistics.median(call("POST", "/login", {"email": "ghost%d@example.com" % i, "password": "wrong"})[2] for i in range(4))
+    # 2. Enumeration: timing (warm-up, then 7 alternating pairs, median)
+    call("POST", "/login", {"email": "warmup@example.com", "password": "warmup"})
+    tk, tu = [], []
+    for i in range(7):
+        tk.append(call("POST", "/login", {"email": "alice@example.com", "password": "wrong%d" % i})[2])
+        tu.append(call("POST", "/login", {"email": "ghost%d@example.com" % i, "password": "wrong"})[2])
+    tk, tu = statistics.median(tk), statistics.median(tu)
     rec("Login: response time independent of account existence", abs(tk - tu) < 0.05 + 0.25 * max(tk, tu), f"median known {tk:.3f}s, unknown {tu:.3f}s")
     # 3. Password hash format
     st = call("GET", "/_test/dump?email=bob@example.com")[1].get("stored", "")
