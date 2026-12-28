@@ -1,5 +1,6 @@
 # Big Tech Architecture
 
+[![CI](https://github.com/BURN43/big-tech-architecture/actions/workflows/ci.yml/badge.svg)](https://github.com/BURN43/big-tech-architecture/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Agent Skill](https://img.shields.io/badge/agent%20skill-SKILL.md-2ea44f)](skills/big-tech-architecture-check/SKILL.md)
 
@@ -380,6 +381,6 @@ This project is not affiliated with the companies it mentions. The summaries are
 
 ## Contributing and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for adding or changing entries and [SECURITY.md](SECURITY.md) for reporting flaws. Run all checks locally with `sh tools/verify.sh`; this repository has no hosted CI.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding or changing entries and [SECURITY.md](SECURITY.md) for reporting flaws. Run all checks locally with `sh tools/verify.sh`. GitHub Actions runs the same checks on Ubuntu for every push and pull request.
 
 [MIT](LICENSE). It covers the texts, tests, tools and diagrams of this repository, not the linked articles.

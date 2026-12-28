@@ -1,5 +1,5 @@
 #!/bin/sh
-# Local checks for this repository. There is no hosted CI.
+# Repository checks. GitHub Actions runs the same checks on Ubuntu (see .github/workflows/ci.yml).
 set -eu
 
 cd "$(dirname "$0")/.."

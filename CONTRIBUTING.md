@@ -19,12 +19,12 @@
 
 ## Before you open a pull request
 
-This repository has no hosted CI. Run all checks locally:
+GitHub Actions runs the checks on Ubuntu for every push and pull request, including gitleaks. Run the same repository checks locally:
 
 ```sh
 sh tools/verify.sh
 ```
 
-That runs `tools/check_docs.py`, `tools/test_install.py` and `sh tests/run-selftests.sh`.
+That runs `tools/check_docs.py`, `tools/test_install.py` and `sh tests/run-selftests.sh`. Run gitleaks with `.gitleaks.toml`; it allows invented test values under `tests/fixtures/` and generated test output.
 
 Everything in this repository is written in plain English.

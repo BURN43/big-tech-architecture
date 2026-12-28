@@ -1,0 +1,11 @@
+# The test fixtures contain intentionally insecure example servers with invented
+# tokens and keys. They are not real credentials. See SECURITY.md.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Invented test values in fixtures and generated test results"
+paths = [
+  '''tests/fixtures/.*''',
+  '''TEST-RESULTS\.md''',
+]
