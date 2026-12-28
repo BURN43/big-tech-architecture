@@ -381,6 +381,6 @@ This project is not affiliated with the companies it mentions. The summaries are
 
 ## Contributing and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for adding or changing entries and [SECURITY.md](SECURITY.md) for reporting flaws. Run all checks locally with `sh tools/verify.sh`. GitHub Actions runs the same checks on Ubuntu for every push and pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding or changing entries, [CHANGELOG.md](CHANGELOG.md) for releases and [SECURITY.md](SECURITY.md) for reporting flaws. Run all checks locally with `sh tools/verify.sh`. GitHub Actions runs the same checks on Ubuntu for every push and pull request.
 
 [MIT](LICENSE). It covers the texts, tests, tools and diagrams of this repository, not the linked articles.
